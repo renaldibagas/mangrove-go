@@ -24,10 +24,9 @@ Run `node offline.test.js --pages` in a second terminal. It writes sample visits
 
 ## Connect the production database
 
-1. Sign in to the free Cloudflare account and create the database once. If the account already has the intended database, obtain its ID with `npx.cmd wrangler d1 list`.
+1. On Windows, double-click `cloudflare-login.bat` and approve Wrangler in the browser. You can also run `npx.cmd wrangler login` from PowerShell. After sign-in, create the database once. If it already exists, obtain its ID with `npx.cmd wrangler d1 list` and skip creation.
 
    ```powershell
-   npx.cmd wrangler login
    npx.cmd wrangler d1 create mangrove-go --location apac --no-update-config
    ```
 
