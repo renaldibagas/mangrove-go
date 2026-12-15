@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS badges (
+  visit TEXT NOT NULL, station INTEGER NOT NULL, PRIMARY KEY (visit, station)
+);
+CREATE TABLE IF NOT EXISTS challenges (
+  visit TEXT NOT NULL, topic INTEGER NOT NULL, PRIMARY KEY (visit, topic)
+);
+CREATE TABLE IF NOT EXISTS notes (
+  station INTEGER PRIMARY KEY, id TEXT NOT NULL, en TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  id TEXT PRIMARY KEY, expires INTEGER NOT NULL, csrf TEXT NOT NULL
+);

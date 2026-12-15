@@ -1,0 +1,13 @@
+.tools/
+node_modules/
+dist/
+*.sqlite*
+checks/
+.admin-password
+.dev.vars*
+.env*
+.wrangler/
+*.pdf
+*.docx
+*.zip
+CATATAN_SEBELUM_PENGUMPULAN.txt

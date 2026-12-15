@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { once } from 'node:events'
+import { chromium } from 'playwright'
+import { serve } from './server.js'
+import { quests } from './quizzes.js'
+
+test('Upgrade a collection, scan the staff QR sheet offline and sync separate visits', async t => {
+  const pages = process.argv.includes('--pages')
+  const password = pages ? 'local-test-only' : crypto.randomUUID()
+  let origin = 'http://127.0.0.1:8788'
+  if (!pages) {
+    const server = serve(':memory:', password).listen(0,'127.0.0.1')
+    await once(server,'listening')
+    t.after(() => server.close())
+    origin = `http://127.0.0.1:${server.address().port}`
+  }
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
+  t.after(() => browser.close())
+  const staff = await browser.newPage()
+  staff.setDefaultTimeout(10000)
+  await staff.goto(origin+'/admin/qr?lang=en')
+  await staff.getByLabel('Password').fill(password)
+  await staff.getByText('Sign in',{exact:true}).click()
+  await staff.getByRole('link',{name:'Notes'}).click()
+  const note = staff.locator('#s3')
+  await note.locator('summary').click()
+  await note.locator('[name=id]').fill('Amati akar dari jalur kayu.')
+  await note.locator('[name=en]').fill('View roots from the boardwalk.')
+  await note.getByText('Save',{exact:true}).click()
+  await note.getByRole('status').waitFor()
+  await staff.getByRole('link',{name:'QR codes'}).click()
+  await staff.locator('.sheet svg').nth(23).waitFor()
+  assert.equal(await staff.locator('.sheet svg').count(),24)
+  const buffer = await staff.locator('.sheet svg').nth(3).screenshot()
+  await staff.getByText('Sign out').click()
+  await staff.getByLabel('Password').waitFor()
+  const ctx = await browser.newContext({viewport:{width:375,height:812},isMobile:true,hasTouch:true})
+  const page = await ctx.newPage()
+  const errors = []
+  page.on('pageerror',error=>errors.push(error.message))
+  page.setDefaultTimeout(12000)
+  const click = name => page.getByRole('button',{name,exact:true}).click()
+  const ready = () => page.locator('.download').filter({hasText:'Ready offline'}).waitFor({timeout:45000})
+  const synced = () => page.locator('.download').filter({hasText:'Synced'}).waitFor()
+  const original = crypto.randomUUID(), previous = crypto.randomUUID()
+  await page.goto(origin+'/api/notes')
+  await page.evaluate(([original,previous])=>{
+    localStorage.lang='en'
+    localStorage.visit=original
+    localStorage[`badge:${original}:7`]='saved'
+    localStorage[`badge:${previous}:challenge:1`]='pending'
+  },[original,previous])
+  await page.goto(origin)
+  await ready()
+  await synced()
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('badge:'))),false)
+  await ctx.setOffline(true)
+  await page.reload()
+  await ready()
+  for(const text of ['New badge!','Already collected']){
+    await click('Scan QR')
+    await page.locator('#upload').setInputFiles({name:'MG04.png',mimeType:'image/png',buffer})
+    await page.locator('.won').filter({hasText:text}).waitFor()
+    await page.getByText('View roots from the boardwalk.').waitFor()
+    await page.waitForFunction(()=>document.querySelector('audio')?.duration>0)
+    await click('Close')
+  }
+  await page.locator('.card.challenges').click()
+  await page.locator('.medals button').first().click()
+  for(let step=1;step<=10;step++){
+    await page.locator('.quiz small').filter({hasText:` · ${step}/10`}).waitFor()
+    const prompt = await page.locator('.quiz h2').innerText()
+    const q = quests[0].questions.find(q=>q[0][1]===prompt)
+    assert.ok(q,prompt)
+    const options = page.locator('.quiz > button[aria-pressed]')
+    const correct = (await options.allTextContents()).findIndex(s=>s.slice(1)===q[q[4]+1][1])
+    assert.ok(correct>=0)
+    await options.nth(correct).click()
+    await page.locator('.quiz .primary').click()
+  }
+  await page.locator('.victory .won').filter({hasText:'New badge!'}).waitFor()
+  await click('See badges')
+  await click('New visit')
+  await click('Start')
+  await page.locator('dialog progress[value="0"]').waitFor()
+  const next = await page.evaluate(()=>localStorage.visit)
+  assert.notEqual(next,original)
+  await page.goto(origin+'/?station=MG04')
+  await page.locator('.won').filter({hasText:'New badge!'}).waitFor()
+  await page.reload()
+  await page.locator('.card.badges').filter({hasText:'1/28'}).waitFor()
+  await ctx.setOffline(false)
+  await synced()
+  const read = async visit => (await staff.request.post(origin+'/api/sync',{data:{visit,stations:[],challenges:[]}})).json()
+  assert.deepEqual(await read(previous),{stations:[],challenges:[1]})
+  assert.deepEqual(await read(original),{stations:[3,7],challenges:[0]})
+  assert.deepEqual(await read(next),{stations:[3],challenges:[]})
+  assert.deepEqual(errors,[])
+  const fallback = await browser.newPage()
+  await fallback.addInitScript(()=>Object.defineProperty(window,'indexedDB',{value:undefined}))
+  await fallback.goto(origin+'/?station=MG11')
+  await fallback.locator('.won.celebrate').waitFor()
+  await fallback.goto(origin+'/?station=MG11')
+  await fallback.locator('.won:not(.celebrate)').waitFor()
+})
+
+test('A delayed acknowledgement leaves a newer offline scan queued across reload', {timeout:45000}, async t => {
+  const server = serve(':memory:').listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => server.close())
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(12000)
+  const first = Promise.withResolvers(), release = Promise.withResolvers()
+  await page.route('**/api/sync',async route => {
+    const {stations} = route.request().postDataJSON()
+    if(stations.includes(4)) return route.abort()
+    if(!stations.includes(3)) return route.continue()
+    const response = await route.fetch()
+    first.resolve()
+    await release.promise
+    await route.fulfill({response})
+  })
+  await page.goto(origin+'/?station=MG04')
+  await page.locator('.won.celebrate').waitFor()
+  await first.promise
+  await page.getByLabel('Tutup',{exact:true}).click()
+  await page.getByText('Pindai QR',{exact:true}).click()
+  await page.locator('#code').fill('MG05')
+  await page.locator('form button.primary').click()
+  await page.locator('.won.celebrate').waitFor()
+  await page.locator('.download').filter({hasText:/Offline$/}).waitFor()
+  release.resolve()
+  await page.locator('.download').filter({hasText:'Menunggu sinkronisasi'}).waitFor()
+  await page.unroute('**/api/sync')
+  const retry = page.waitForRequest('**/api/sync')
+  await page.reload()
+  assert.deepEqual((await retry).postDataJSON().stations,[4])
+  await page.locator('.download').filter({hasText:'Tersinkron'}).waitFor()
+  await page.locator('.card.badges').filter({hasText:'2/28'}).waitFor()
+  const visit = await page.evaluate(()=>localStorage.visit)
+  const response = await page.request.post(origin+'/api/sync',{data:{visit,stations:[]}})
+  assert.deepEqual(await response.json(),[3,4])
+})
