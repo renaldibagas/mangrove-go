@@ -17,7 +17,7 @@ node offline.test.js
 
 ```powershell
 npx.cmd wrangler d1 migrations apply DB --local --persist-to .wrangler/migration-test
-npx.cmd wrangler pages dev dist --ip 127.0.0.1 --port 8788 --persist-to .wrangler/migration-test --binding MGO_ADMIN_PASSWORD=local-test-only
+npx.cmd wrangler pages dev dist --ip 127.0.0.1 --port 8788 --persist-to .wrangler/migration-test --binding MGO_ADMIN_PASSWORD=local-test-only --binding MGO_PUBLIC_ORIGIN=http://127.0.0.1:8788
 ```
 
 Run `node offline.test.js --pages` in a second terminal. It writes sample visits and an MG04 note to the test database. Only use the test password on loopback.
@@ -37,7 +37,7 @@ Run `node offline.test.js --pages` in a second terminal. It writes sample visits
 
 1. In Workers & Pages, create a Pages project using Git integration. Select the `mangrove-go` repository and choose `main` for production. Choose an available project name and match `name` in `wrangler.jsonc` to it.
 2. Use the repository root, `npm test && npm run build` as the build command, `dist` as output and `NODE_VERSION=24.21.0` (or a newer 24.x patch). Pages builds `functions/` separately. Set a production secret named `MGO_ADMIN_PASSWORD` in Cloudflare. Staff routes return 404 when it is absent.
-3. Record the assigned HTTPS address. Set `MGO_PUBLIC_ORIGIN` to that exact origin, for example `https://mangrove-go.pages.dev` if assigned. The QR sheet defaults to the current request origin. Redeploy after changing settings. Use the production address for signs. Disable preview builds or configure an isolated preview D1 database before accepting branch builds.
+3. Set `vars.MGO_PUBLIC_ORIGIN` in `wrangler.jsonc` to your assigned HTTPS address. The current value points to the Wonorejo pilot. Redeploy after changing settings or secrets. Use the production address for signs. Disable preview builds or configure an isolated preview D1 database before accepting branch builds.
 4. Future pushes to `main` trigger builds. Apply future D1 migrations before deploying code that needs them. Take a [D1 backup](https://developers.cloudflare.com/d1/best-practices/import-export-data/) before schema changes and keep exports outside the repository.
 
 ## Check the live guide

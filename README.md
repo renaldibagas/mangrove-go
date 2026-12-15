@@ -1,5 +1,7 @@
 # Mangrove Go
 
+**[Open the live guide](https://mangrove-go.pages.dev/)** · [Try station MG04](https://mangrove-go.pages.dev/?station=MG04)
+
 <img src="public/icon192.png" alt="Biji, the seed guardian with a red scarf" width="118" align="right">
 
 Mangrove Go is a bilingual field guide for children and families exploring the mangroves of Wonorejo, Surabaya. Biji, a small seed guardian, leads visitors through plant identification, audio stories and quizzes in Indonesian and English. The guide fits on a phone and keeps working along the trail when the signal drops.

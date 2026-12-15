@@ -4,6 +4,7 @@ dist/
 *.sqlite*
 checks/
 .admin-password
+.admin-password.*
 .dev.vars*
 .env*
 .wrangler/
